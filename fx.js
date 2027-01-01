@@ -142,4 +142,92 @@
     dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1); });
   }
+
+  /* Trailers: no right-click menu, so no "save video" */
+  document.addEventListener('contextmenu', function (e) { if (e.target.closest('video')) e.preventDefault(); });
+  document.addEventListener('dragstart', function (e) { if (e.target.closest('video')) e.preventDefault(); });
+
+  /* Gameplay clips run only while they are on screen */
+  var clips = [].slice.call(document.querySelectorAll('.clip video')), seen = [];
+  function runClips() { clips.forEach(function (v) { play(v, on && !document.hidden && seen.indexOf(v) > -1); }); }
+  if (clips.length && 'IntersectionObserver' in window) {
+    var co = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { var i = seen.indexOf(e.target); if (e.isIntersecting && i < 0) seen.push(e.target); if (!e.isIntersecting && i > -1) seen.splice(i, 1); });
+      runClips();
+    }, { threshold: .35 });
+    clips.forEach(function (v) { co.observe(v.parentNode.querySelector('video')); });
+    btn.addEventListener('click', runClips); document.addEventListener('visibilitychange', runClips);
+  }
+
+  /* Trojan Horse: scrolling builds the horse */
+  var rise = document.querySelector('.rise');
+  if (rise) (function () {
+    var N = 30, cv = rise.querySelector('canvas'), g = cv.getContext('2d'), fr = [], last = -1, bar = rise.querySelector('i'), st = rise.querySelectorAll('.steps span'), begun = false;
+    function load(i) { var m = new Image(); m.onload = function () { last = -1; draw(); }; m.src = rise.dataset.src + (i < 10 ? '0' : '') + i + '.webp'; fr[i] = m; }
+    function draw() {
+      var b = rise.getBoundingClientRect(), p = Math.max(0, Math.min(1, -b.top / (b.height - innerHeight)));
+      if (!begun && b.top < innerHeight * 2) { begun = true; for (var i = 0; i < N; i++) load(i); }
+      bar.style.transform = 'scaleX(' + p + ')';
+      var f = Math.round(Math.min(1, p / .92) * (N - 1)), k = f; while (k > 0 && !(fr[k] && fr[k].complete && fr[k].naturalWidth)) k--;
+      if (k !== last && fr[k] && fr[k].naturalWidth) { g.drawImage(fr[k], 0, 0, cv.width, cv.height); last = k; }
+      var q = f < 5 ? 0 : f < 11 ? 1 : f < 19 ? 2 : f < 28 ? 3 : 4; st.forEach(function (s, i) { s.classList.toggle('on', i === q); });
+    }
+    addEventListener('scroll', function () { requestAnimationFrame(draw); }, { passive: true }); addEventListener('resize', draw); draw();
+  })();
+
+  /* Jackpot Junkyard: rub the junk off the ticket */
+  var pit = document.querySelector('.pit');
+  if (pit) (function () {
+    var cv = pit.querySelector('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), im = new Image(), down = false, px, py, n = 0;
+    cv.width = 800; cv.height = 450; im.onload = function () { g.drawImage(im, 0, 100, im.width, im.height - 100, 0, 0, 800, 450); }; im.src = cv.dataset.src;
+    function win() { pit.classList.add('won'); document.querySelector('.again').hidden = true; }
+    function rub(e) {
+      var b = cv.getBoundingClientRect(), qx = (e.clientX - b.left) / b.width * 800, qy = (e.clientY - b.top) / b.height * 450;
+      if (px === undefined) { px = qx; py = qy; }
+      g.globalCompositeOperation = 'destination-out'; g.lineWidth = 84; g.lineCap = 'round'; g.beginPath(); g.moveTo(px, py); g.lineTo(qx + .1, qy); g.stroke(); px = qx; py = qy;
+      if (++n % 12 === 0) { var d = g.getImageData(0, 0, 800, 450).data, c = 0, t = 0; for (var i = 3; i < d.length; i += 160) { t++; if (d[i] < 60) c++; } if (c / t > .5) win(); }
+    }
+    cv.addEventListener('pointerdown', function (e) { down = true; cv.setPointerCapture(e.pointerId); rub(e); });
+    cv.addEventListener('pointermove', function (e) { if (down) rub(e); });
+    ['pointerup', 'pointercancel'].forEach(function (k) { cv.addEventListener(k, function () { down = false; px = undefined; }); });
+    document.querySelector('.again').addEventListener('click', win);
+  })();
+
+  /* Task Bar Quest: a hero who fights at the bottom of the page */
+  var bg = document.querySelector('.bar-game');
+  if (bg) (function () {
+    document.body.appendChild(bg);
+    var cv = bg.querySelector('canvas'), g = cv.getContext('2d'), hero = new Image(), gob = new Image(), C = 144, w, h, rf = 0, shut = false, t = 0, prev = 0;
+    var S = { mode: 'walk', at: 0, hp: 3, ex: 0, road: 0, won: 0, hit: 0, fast: 0 };
+    hero.src = bg.dataset.h; gob.src = bg.dataset.g;
+    function fit() { var r = Math.min(devicePixelRatio || 1, 2); w = cv.clientWidth; h = cv.clientHeight; cv.width = w * r; cv.height = h * r; g.setTransform(r, 0, 0, r, 0, 0); }
+    function cell(im, c, r, x, sz, a) { if (!im.naturalWidth) return; g.globalAlpha = a === undefined ? 1 : a; g.drawImage(im, c * C, r * C, C, C, x, h - sz - 2, sz, sz); g.globalAlpha = 1; }
+    function step(now) {
+      var dt = Math.max(0, Math.min(50, now - prev)) / 1000; prev = now; t += dt;
+      var sz = h * .92, hx = w * .3, reach = hx + sz * .72, sp = w < 861 ? 90 : 130;
+      g.clearRect(0, 0, w, h);
+      if (S.mode === 'walk') { S.road += sp * dt; S.ex -= sp * 1.5 * dt; if (S.ex <= reach) { S.ex = reach; S.mode = 'fight'; S.at = 0; } }
+      if (S.mode === 'fight') {
+        S.at += dt * (S.fast > 0 ? 2.6 : 1); S.fast -= dt;
+        if (S.at > .9) { S.at = 0; S.hp--; S.hit = .25; if (S.hp <= 0) { S.mode = 'down'; S.at = 0; S.won++; bg.querySelector('b').textContent = S.won; } }
+      }
+      if (S.mode === 'down') { S.at += dt; if (S.at > .7) { S.mode = 'walk'; S.hp = 3; S.ex = w + 40; } }
+      S.hit -= dt;
+      g.fillStyle = '#6fe0d2'; for (var i = 0; i < w / 90 + 1; i++) { var gx = ((i * 90 - S.road) % (w + 90) + w + 90) % (w + 90) - 45; g.globalAlpha = .35; g.fillRect(gx, h - 7, 26, 3); } g.globalAlpha = 1;
+      if (S.mode === 'down') cell(gob, 3, 2, S.ex + S.at * 70, sz * .92, 1 - S.at / .7);
+      else cell(gob, S.mode === 'walk' ? Math.floor(t * 8) % 4 : S.hit > 0 ? 3 : Math.floor(t * 3) % 2, S.hit > 0 ? 2 : S.mode === 'walk' ? 0 : 0, S.ex + (S.hit > 0 ? 8 : 0), sz * .92);
+      if (S.mode === 'walk') { var f = [[2, 0], [3, 0], [0, 1], [1, 1]][Math.floor(t * 9) % 4]; cell(hero, f[0], f[1], hx, sz); }
+      else if (S.mode === 'fight') cell(hero, S.at > .72 ? 3 : S.at > .45 ? 2 : 0, S.at > .45 ? 1 : 2, hx, sz);
+      else cell(hero, 0, 0, hx, sz);
+      if (S.mode === 'fight') { g.fillStyle = '#07131a'; g.fillRect(S.ex + sz * .25, 4, 54, 7); g.fillStyle = '#e2483d'; g.fillRect(S.ex + sz * .25 + 1, 5, 52 * S.hp / 3, 5); }
+      rf = requestAnimationFrame(step);
+    }
+    function go() {
+      var yes = on && !shut; bg.hidden = !yes; document.body.classList.toggle('has-bar', yes); cancelAnimationFrame(rf); rf = 0;
+      if (yes && !document.hidden) { fit(); if (!S.ex) S.ex = w * .8; prev = performance.now(); rf = requestAnimationFrame(step); }
+    }
+    bg.querySelector('div').addEventListener('pointerdown', function () { S.fast = .7; });
+    bg.querySelector('button').addEventListener('click', function () { shut = true; go(); });
+    btn.addEventListener('click', go); document.addEventListener('visibilitychange', go); addEventListener('resize', go); go();
+  })();
 })();
