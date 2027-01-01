@@ -231,3 +231,14 @@
     btn.addEventListener('click', go); document.addEventListener('visibilitychange', go); addEventListener('resize', go); go();
   })();
 })();
+
+(function () {
+  var d = document.querySelector('.langs'); if (!d) return;
+  d.addEventListener('click', function (e) {
+    var a = e.target.closest('a'); if (!a) return;
+    try { localStorage.lang = a.getAttribute('data-l'); } catch (x) {}
+    if (location.hash) a.hash = location.hash;
+  });
+  document.addEventListener('click', function (e) { if (!d.contains(e.target)) d.open = false; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
+})();
