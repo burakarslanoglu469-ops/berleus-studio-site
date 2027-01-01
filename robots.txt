@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://berleusstudios.com.tr/sitemap.xml
