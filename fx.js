@@ -8,7 +8,7 @@
   var saved = null;
   try { saved = localStorage.getItem('fx'); } catch (e) {}
   var on = saved ? saved === 'on' : !reduce;
-  var btn = document.getElementById('fx'), strip = document.querySelector('.strip');
+  var btn = document.getElementById('fx'), strip = document.querySelector('.stage');
   var wide = matchMedia('(min-width: 861px)');
 
   /* Snow and sparks on one canvas */
@@ -35,7 +35,7 @@
         x.globalAlpha = .75; x.fillStyle = '#fff';
       } else {
         if (p.l < 0) { p.l++; return; }
-        if (p.l === 0 || p.l > p.m) { p.x = rnd(0, W); p.y = box.top + rnd(-4, 20); p.m = rnd(70, 150); p.l = 1; p.r = rnd(.8, 2.2); p.v = rnd(.4, 1.3); }
+        if (p.l === 0 || p.l > p.m) { p.x = rnd(0, W); p.y = box.bottom - rnd(0, 60); p.m = rnd(70, 150); p.l = 1; p.r = rnd(.8, 2.2); p.v = rnd(.4, 1.3); }
         p.l++; p.y -= p.v; p.x += Math.sin(p.l / 14) * .5;
         x.globalAlpha = Math.max(0, 1 - p.l / p.m); x.fillStyle = spooky ? '#ff7a1f' : '#ffb81f';
       }
@@ -45,23 +45,41 @@
   }
   function run(go) { cancelAnimationFrame(raf); raf = 0; if (go) { size(); fill(); frame(); } else if (W) x.clearRect(0, 0, W, H); }
 
-  /* Hero panels take turns playing a short clip */
-  var panels = strip ? [].slice.call(strip.children) : [], turn = 0, timer = 0, held = false;
-  function show(k) {
-    panels.forEach(function (a, i) {
-      var v = a.querySelector('video'), act = i === k;
-      a.classList.toggle('on', act);
-      if (!v) return;
-      if (act) { if (!v.src) v.src = v.dataset.src; v.currentTime = 0; var q = v.play(); if (q) q.catch(function () {}); } else v.pause();
-    });
+  /* Showcase: one game at a time, each with its own clip */
+  var slides = strip ? [].slice.call(strip.querySelectorAll('.slide')) : [], picks = strip ? [].slice.call(strip.querySelectorAll('.picks button')) : [];
+  var cur = 0, timer = 0, STEP = 8000;
+  function play(v, go) {
+    if (!v) return;
+    if (!go) { v.pause(); v.classList.remove('go'); return; }
+    if (!v.src) { v.src = v.dataset.src; v.addEventListener('playing', function () { v.classList.add('go'); }); }
+    var q = v.play(); if (q) q.catch(function () {});
   }
-  function tick() { if (!held) show(turn++ % panels.length); }
-  function spot(go) { clearInterval(timer); show(-1); if (go && panels.length && wide.matches) { tick(); timer = setInterval(tick, 4500); } }
-  panels.forEach(function (a, i) {
-    function hold() { if (on && wide.matches) { held = true; show(i); } }
-    function free() { held = false; }
-    a.addEventListener('mouseenter', hold); a.addEventListener('mouseleave', free);
-    a.addEventListener('focus', hold); a.addEventListener('blur', free);
+  function show(n) {
+    cur = (n + slides.length) % slides.length;
+    slides.forEach(function (s, i) { s.classList.toggle('on', i === cur); play(s.querySelector('video'), on && i === cur && wide.matches && !document.hidden); });
+    picks.forEach(function (p, i) { if (i === cur) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current'); });
+    clearTimeout(timer);
+    if (on && !document.hidden) timer = setTimeout(function () { show(cur + 1); }, STEP);
+  }
+  picks.forEach(function (p, i) { p.addEventListener('click', function () { show(i); }); });
+  if (strip) {
+    strip.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') show(cur + 1); if (e.key === 'ArrowLeft') show(cur - 1); });
+    var sx = null;
+    strip.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
+    strip.addEventListener('touchend', function (e) { var d = e.changedTouches[0].clientX - sx; if (Math.abs(d) > 50) show(cur + (d < 0 ? 1 : -1)); }, { passive: true });
+    var bar = document.querySelector('.top'), solid = function () { bar.classList.toggle('solid', scrollY > 60); };
+    addEventListener('scroll', solid, { passive: true }); solid();
+  }
+  var cvid = document.querySelector('.cvid');
+  function spot() { if (slides.length) show(cur); play(cvid, on && wide.matches && !document.hidden); }
+
+  /* Trailer theatre */
+  var cine = document.getElementById('cine'), tabs = [].slice.call(document.querySelectorAll('.tabs button'));
+  tabs.forEach(function (b) {
+    b.addEventListener('click', function () {
+      tabs.forEach(function (o) { o.removeAttribute('aria-current'); }); b.setAttribute('aria-current', 'true');
+      cine.poster = b.dataset.p; cine.src = b.dataset.v; var q = cine.play(); if (q) q.catch(function () {});
+    });
   });
 
   /* Covers move slower than the page, cards lean towards the pointer */
@@ -94,7 +112,7 @@
   function apply() {
     root.classList.toggle('fx', on); root.classList.toggle('season', on && (season || spooky)); root.classList.toggle('hw', on && spooky); drift();
     btn.setAttribute('aria-pressed', on); btn.classList.toggle('off', !on);
-    run(on && !document.hidden); spot(on && !document.hidden);
+    run(on && !document.hidden); spot();
   }
   btn.hidden = false;
   btn.addEventListener('click', function () { on = !on; try { localStorage.setItem('fx', on ? 'on' : 'off'); } catch (e) {} apply(); });
@@ -107,7 +125,7 @@
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.remove('wait'); io.unobserve(e.target); } });
     }, { rootMargin: '0px 0px -8% 0px' });
-    document.querySelectorAll('.game, .feats > div, .shots a, .post, .others a').forEach(function (e) {
+    document.querySelectorAll('.tile, .feats > div, .shots a, .post, .others a').forEach(function (e) {
       if (e.getBoundingClientRect().top > innerHeight) { e.classList.add('wait'); io.observe(e); }
     });
   }
