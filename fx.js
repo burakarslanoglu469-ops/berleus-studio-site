@@ -1,0 +1,98 @@
+(function () {
+  var root = document.documentElement, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var now = new Date(), m = now.getMonth(), d = now.getDate();
+  // New Year mode runs from 15 December to 15 January.
+  var season = (m === 11 && d >= 15) || (m === 0 && d <= 15);
+  var saved = null;
+  try { saved = localStorage.getItem('fx'); } catch (e) {}
+  var on = saved ? saved === 'on' : !reduce;
+  var btn = document.getElementById('fx'), strip = document.querySelector('.strip');
+  var wide = matchMedia('(min-width: 861px)');
+
+  /* Snow and sparks on one canvas */
+  var c = document.createElement('canvas'), x = c.getContext('2d'), W, H, P = [], raf = 0;
+  c.className = 'fxc'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
+  function size() {
+    var r = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; x.setTransform(r, 0, 0, r, 0, 0);
+  }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function fill() {
+    P = [];
+    var i, n = W < 861 ? 26 : 60;
+    if (season) for (i = 0; i < n; i++) P.push({ s: 1, x: rnd(0, W), y: rnd(0, H), r: rnd(1, 3.2), v: rnd(.35, 1.1), a: rnd(0, 6.3) });
+    if (strip) for (i = 0; i < (W < 861 ? 10 : 26); i++) P.push({ s: 0, x: 0, y: 0, l: -rnd(0, 200) });
+  }
+  function frame() {
+    x.clearRect(0, 0, W, H);
+    var box = strip && strip.getBoundingClientRect();
+    P.forEach(function (p) {
+      if (p.s) {
+        p.a += .012; p.y += p.v; p.x += Math.sin(p.a) * .45;
+        if (p.y > H + 5) { p.y = -5; p.x = rnd(0, W); }
+        x.globalAlpha = .75; x.fillStyle = '#fff';
+      } else {
+        if (p.l < 0) { p.l++; return; }
+        if (p.l === 0 || p.l > p.m) { p.x = rnd(0, W); p.y = box.top + rnd(-4, 20); p.m = rnd(70, 150); p.l = 1; p.r = rnd(.8, 2.2); p.v = rnd(.4, 1.3); }
+        p.l++; p.y -= p.v; p.x += Math.sin(p.l / 14) * .5;
+        x.globalAlpha = Math.max(0, 1 - p.l / p.m); x.fillStyle = '#ffb81f';
+      }
+      x.beginPath(); x.arc(p.x, p.y, p.r, 0, 6.3); x.fill();
+    });
+    raf = requestAnimationFrame(frame);
+  }
+  function run(go) { cancelAnimationFrame(raf); raf = 0; if (go) { size(); fill(); frame(); } else if (W) x.clearRect(0, 0, W, H); }
+
+  /* Hero panels take turns playing a short clip */
+  var panels = strip ? [].slice.call(strip.children) : [], turn = 0, timer = 0, held = false;
+  function show(k) {
+    panels.forEach(function (a, i) {
+      var v = a.querySelector('video'), act = i === k;
+      a.classList.toggle('on', act);
+      if (!v) return;
+      if (act) { if (!v.src) v.src = v.dataset.src; v.currentTime = 0; var q = v.play(); if (q) q.catch(function () {}); } else v.pause();
+    });
+  }
+  function tick() { if (!held) show(turn++ % panels.length); }
+  function spot(go) { clearInterval(timer); show(-1); if (go && panels.length && wide.matches) { tick(); timer = setInterval(tick, 4500); } }
+  panels.forEach(function (a, i) {
+    function hold() { if (on && wide.matches) { held = true; show(i); } }
+    function free() { held = false; }
+    a.addEventListener('mouseenter', hold); a.addEventListener('mouseleave', free);
+    a.addEventListener('focus', hold); a.addEventListener('blur', free);
+  });
+
+  function apply() {
+    root.classList.toggle('fx', on); root.classList.toggle('season', on && season);
+    btn.setAttribute('aria-pressed', on); btn.classList.toggle('off', !on);
+    run(on && !document.hidden); spot(on && !document.hidden);
+  }
+  btn.hidden = false;
+  btn.addEventListener('click', function () { on = !on; try { localStorage.setItem('fx', on ? 'on' : 'off'); } catch (e) {} apply(); });
+  document.addEventListener('visibilitychange', apply);
+  var rt; addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(apply, 200); });
+  apply();
+
+  /* Cards appear while scrolling. Everything stays visible without JavaScript. */
+  if (on && 'IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.remove('wait'); io.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    document.querySelectorAll('.game, .feats > div, .shots a, .post').forEach(function (e) {
+      if (e.getBoundingClientRect().top > innerHeight) { e.classList.add('wait'); io.observe(e); }
+    });
+  }
+
+  /* Gallery */
+  var dlg = document.getElementById('view'), pics = [].slice.call(document.querySelectorAll('.shots a')), at = 0;
+  if (dlg && dlg.showModal) {
+    var big = dlg.querySelector('img');
+    var go = function (n) { at = (n + pics.length) % pics.length; big.src = pics[at].href; big.alt = pics[at].querySelector('img').alt; };
+    pics.forEach(function (a, i) { a.addEventListener('click', function (e) { e.preventDefault(); go(i); dlg.showModal(); }); });
+    dlg.querySelector('.prev').onclick = function () { go(at - 1); };
+    dlg.querySelector('.next').onclick = function () { go(at + 1); };
+    dlg.querySelector('.shut').onclick = function () { dlg.close(); };
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') go(at - 1); if (e.key === 'ArrowRight') go(at + 1); });
+  }
+})();
